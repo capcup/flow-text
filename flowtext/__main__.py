@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import signal
 import sys
 from pathlib import Path
 
 from . import __version__, permissions
+from .bundle import BUNDLE_ENV_VAR, PYTHON_NAME
 from .config import (
     Config,
     ConfigError,
@@ -65,6 +67,17 @@ def _apply_overrides(cfg: Config, args: argparse.Namespace) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
+
+    bundle = os.environ.get(BUNDLE_ENV_VAR)
+    if bundle:
+        macos = (Path(bundle) / "Contents" / "MacOS").resolve()
+        executable = Path(sys.executable).resolve()
+        if executable.parent == macos and executable.name != PYTHON_NAME:
+            from multiprocessing import set_executable
+
+            # Der eingebettete Launcher würde mit den Argumenten des
+            # Resource-Trackers eine weitere Menüleisten-App starten.
+            set_executable(str(macos / PYTHON_NAME))
 
     try:
         cfg = load(args.config)

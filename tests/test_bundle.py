@@ -557,6 +557,37 @@ class TestVerifyInterpreter:
 # ------------------------------------------------------- Erkennung zur Laufzeit
 
 
+@pytest.mark.parametrize("embedded", [True, False], ids=["embedded", "exec"])
+def test_bundle_start_uses_python_for_multiprocessing(tmp_path, monkeypatch, embedded) -> None:
+    import logging
+    import multiprocessing
+    import sys
+
+    from flowtext import __main__, diagnostics
+    from flowtext.config import Config
+
+    bundle = tmp_path / "FlowText.app"
+    macos = bundle / "Contents" / "MacOS"
+    macos.mkdir(parents=True)
+    python = macos / PYTHON_NAME
+    executable = macos / "FlowText" if embedded else python
+    monkeypatch.setenv(BUNDLE_ENV_VAR, str(macos / ".." / ".."))
+    monkeypatch.setattr(sys, "executable", str(executable))
+    selected: list[str] = []
+    monkeypatch.setattr(multiprocessing, "set_executable", selected.append)
+    monkeypatch.setattr(__main__, "load", lambda path: Config())
+    monkeypatch.setattr(__main__, "setup_logging", lambda cfg: logging.getLogger("test_bundle"))
+    monkeypatch.setattr(diagnostics, "report_environment", lambda: None)
+    monkeypatch.setattr(diagnostics, "report_permissions", lambda: None)
+
+    def watch_keys(cfg: Config) -> bool:
+        assert selected == ([str(python)] if embedded else [])
+        return True
+
+    monkeypatch.setattr(diagnostics, "watch_keys", watch_keys)
+    assert __main__.main(["--watch-keys"]) == 0
+
+
 def test_responsible_app_prefers_the_own_bundle(monkeypatch) -> None:
     """Regression: exec verdeckt das Bundle in der Prozesskette."""
     from flowtext import permissions
